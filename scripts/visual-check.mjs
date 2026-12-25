@@ -196,7 +196,19 @@ window.__TAURI_INTERNALS__ = {
       return null;
     }
     if (cmd === "goto") return null;
-    if (cmd === "set_cell" || cmd === "set_cells_batch") return null;
+    if (cmd === "set_cell") return null;
+    if (cmd === "set_cells_batch") {
+      window.__setCellsBatchCalls__ = (window.__setCellsBatchCalls__ || 0) + 1;
+      return null;
+    }
+    if (cmd === "get_column_distinct_values") {
+      const col = args.col ?? 0;
+      const set = new Set();
+      for (const row of rows) {
+        if (col < row.length) set.add(row[col]);
+      }
+      return { values: Array.from(set).sort(), exceededLimit: false };
+    }
     if (cmd === "replace_all") {
       const { query, replacement } = args;
       if (!query) return 0;
@@ -954,12 +966,16 @@ async function main() {
     });
     console.log("Match count after Replace All (expect 0 / 0 stays until re-search — this reads the last count refresh):", countAfterAll);
     await page.screenshot({ path: path.join(OUT_DIR, "find-and-replace.png") });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
 
     // --- Check 16: right-click row gutter / column header shows a context
     // menu; Insert/Delete row and column actually change the grid's shape,
     // reflected both in the StatusBar's row count and in fetched row width.
     await page.evaluate(() => {
-      document.querySelector("[data-gigagrid-scroll]").scrollTop = 0;
+      const scroller = document.querySelector("[data-gigagrid-scroll]");
+      scroller.scrollTop = 0;
+      scroller.scrollLeft = 0;
     });
     await page.waitForTimeout(200);
     const rowCountText = async () =>
@@ -1024,7 +1040,8 @@ async function main() {
       page.evaluate(() => (window.__mockRows__[0] ? window.__mockRows__[0].length : null));
     console.log("Column count before insert (expect 5):", await colCountFromRow());
     const headerColForMenu = await page.$('[data-gigagrid-scroll] > div:first-child > div:nth-child(3)');
-    await headerColForMenu.click({ button: "right" });
+    const headerColMenuBox = await headerColForMenu.boundingBox();
+    await page.mouse.click(headerColMenuBox.x + 40, headerColMenuBox.y + 14, { button: "right" });
     await page.waitForTimeout(150);
     const colMenuItems = await page.evaluate(() =>
       Array.from(document.querySelectorAll("button")).map((b) => b.textContent),
@@ -1041,7 +1058,8 @@ async function main() {
     console.log("Column count after 'Insert column left' (expect 6):", await colCountFromRow());
 
     const headerColForDelete = await page.$('[data-gigagrid-scroll] > div:first-child > div:nth-child(3)');
-    await headerColForDelete.click({ button: "right" });
+    const headerColDelBox = await headerColForDelete.boundingBox();
+    await page.mouse.click(headerColDelBox.x + 40, headerColDelBox.y + 14, { button: "right" });
     await page.waitForTimeout(150);
     await page.evaluate(() => {
       const btn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent === "Delete column");
@@ -1277,6 +1295,67 @@ async function main() {
     await page.waitForTimeout(500);
     const tabsAfterDrop = await page.evaluate(() => Array.from(document.querySelectorAll(".tab-title")).map((el) => el.textContent?.trim()));
     console.log("Tabs after drop (expect dropped.csv present):", tabsAfterDrop);
+
+    // --- Check 24: UDEV Gothic bundled monospace font + ColumnFilterPopover Cmd/Ctrl+A & Cmd/Ctrl+V isolation ---
+    const gridFontFamily = await page.evaluate(async () => {
+      await document.fonts.ready;
+      const el = document.querySelector("[data-gigagrid-scroll]");
+      return {
+        fontFamily: el ? getComputedStyle(el).fontFamily : "",
+        udevLoaded: document.fonts.check('13px "UDEV Gothic"'),
+      };
+    });
+    console.log("Grid fontFamily & UDEV Gothic loaded (expect true):", gridFontFamily);
+    if (!gridFontFamily.fontFamily.includes("UDEV Gothic") || !gridFontFamily.udevLoaded) {
+      throw new Error("Expected UDEV Gothic font to be loaded and applied on [data-gigagrid-scroll]");
+    }
+
+    // Click cell (0,0) first so grid selection is single-cell (no "selection:" in status bar)
+    const firstGridCell = await page.$('[data-gigagrid-scroll] > div:last-child > div > div:nth-child(2)');
+    await firstGridCell.click();
+    await page.waitForTimeout(100);
+
+    // Open column filter popover for column 1
+    const filterColBtn = await page.$('[aria-label="Filter column 1"]');
+    await filterColBtn.click();
+    await page.waitForSelector(".column-filter-popover input[placeholder='Search values…']");
+
+    const filterSearchInput = await page.$(".column-filter-popover input[placeholder='Search values…']");
+    await filterSearchInput.click();
+    await filterSearchInput.fill("abc");
+    const modKey = process.platform === "darwin" ? "Meta" : "Control";
+
+    // Press Cmd/Ctrl+A inside filter search input -> must select input text, NOT grid cells
+    await page.keyboard.press(`${modKey}+a`);
+    await page.waitForTimeout(100);
+    const afterSelectAll = await page.evaluate(() => {
+      const input = document.querySelector(".column-filter-popover input[placeholder='Search values…']");
+      const statusText = document.body.innerText;
+      return {
+        selectionStart: input?.selectionStart ?? null,
+        selectionEnd: input?.selectionEnd ?? null,
+        gridSelectedAll: /selection:\s*\d+/.test(statusText),
+      };
+    });
+    console.log("ColumnFilterPopover Cmd/Ctrl+A check:", afterSelectAll);
+    if (afterSelectAll.selectionStart !== 0 || afterSelectAll.selectionEnd !== 3 || afterSelectAll.gridSelectedAll) {
+      throw new Error("Cmd/Ctrl+A inside ColumnFilterPopover leaked to grid or failed to select input text");
+    }
+
+    // Press Cmd/Ctrl+V inside filter search input -> must NOT trigger grid pasteSelection
+    const batchBefore = await page.evaluate(() => window.__setCellsBatchCalls__ || 0);
+    await page.keyboard.press(`${modKey}+v`);
+    await page.waitForTimeout(100);
+    const batchAfter = await page.evaluate(() => window.__setCellsBatchCalls__ || 0);
+    console.log("ColumnFilterPopover Cmd/Ctrl+V set_cells_batch delta (expect 0):", batchAfter - batchBefore);
+    if (batchAfter !== batchBefore) {
+      throw new Error("Cmd/Ctrl+V inside ColumnFilterPopover triggered pasteSelection on grid");
+    }
+
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(100);
+    const filterPopoverGone = await page.evaluate(() => !document.querySelector(".column-filter-popover"));
+    console.log("ColumnFilterPopover closed on Escape (expect true):", filterPopoverGone);
 
     await browser.close();
   } finally {

@@ -195,7 +195,7 @@ export const UpdateDialog: React.FC<UpdateDialogProps> = ({ isOpen, onClose }) =
                       <IconRefresh className="spin-icon" />
                       Downloading and preparing to install...
                     </span>
-                    <span style={{ fontFamily: "monospace", color: "var(--primary)" }}>
+                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--primary)" }}>
                       {progress !== null ? `${progress}%` : "Processing..."}
                     </span>
                   </div>

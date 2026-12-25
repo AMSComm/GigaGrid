@@ -12,7 +12,7 @@ import { SearchPanel, type SearchPanelHandle } from "./components/SearchPanel";
 import { StatusBar, type GridStats } from "./components/StatusBar";
 import { loadSettings, saveSettings, pushRecentFile, type Settings, type Theme } from "./settings";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { getToolbarShortcutLabel } from "./utils/shortcuts";
+import { getToolbarShortcutLabel, hasOpenBlockingOverlay, isTextInputTarget } from "./utils/shortcuts";
 import {
   type ColumnFilter,
   countActiveColumnFilters,
@@ -250,10 +250,7 @@ function App() {
 
   useEffect(() => {
     function isEditingText(): boolean {
-      const el = document.activeElement;
-      if (!el) return false;
-      const tag = el.tagName.toLowerCase();
-      return tag === "input" || tag === "textarea" || (el as HTMLElement).isContentEditable;
+      return isTextInputTarget(document.activeElement);
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -307,13 +304,12 @@ function App() {
 
       // Select all cells: Cmd+A / Ctrl+A
       if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
-        if (isEditingText()) {
-          // Allow native select-all in input/textarea/contenteditable
+        if (isEditingText() || showUpdateDialog || hasOpenBlockingOverlay()) {
+          // Allow native select-all in input/textarea/dialogs/popovers
           return;
         }
         e.preventDefault();
         window.getSelection()?.removeAllRanges();
-        if (showUpdateDialog) return;
         const currentActive = activeTabIdRef.current;
         if (currentActive !== null) {
           gridRefs.current.get(currentActive)?.selectAll();

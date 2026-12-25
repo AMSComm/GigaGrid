@@ -77,8 +77,13 @@ export function ColumnFilterPopover({
     };
   }, [tabId, col, currentFilter?.selectedValues]);
 
-  // Click outside and escape key handling
+  // Focus popover container on mount so focus leaves the grid underneath,
+  // and handle click-outside / Escape dismissal.
   useEffect(() => {
+    const el = containerRef.current;
+    if (el && !el.contains(document.activeElement)) {
+      el.focus({ preventScroll: true });
+    }
     function onDocClick(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         onClose();
@@ -174,7 +179,13 @@ export function ColumnFilterPopover({
   return (
     <div
       ref={containerRef}
+      tabIndex={-1}
       className="column-filter-popover"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") {
+          e.stopPropagation();
+        }
+      }}
       style={{
         position: "fixed",
         top,
@@ -192,6 +203,7 @@ export function ColumnFilterPopover({
         fontSize: 12,
         boxSizing: "border-box",
         overflow: "hidden",
+        outline: "none",
       }}
     >
       {/* Title Header */}

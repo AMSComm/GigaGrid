@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatShortcut, getToolbarShortcutLabel, TOOLBAR_SHORTCUTS } from "./shortcuts";
+import {
+  formatShortcut,
+  getToolbarShortcutLabel,
+  isTextInputTarget,
+  shouldYieldShortcutToOverlay,
+  TOOLBAR_SHORTCUTS,
+} from "./shortcuts";
 
 describe("shortcuts utility", () => {
   it("formats macOS shortcuts using standard Apple symbols in HIG order", () => {
@@ -43,5 +49,34 @@ describe("shortcuts utility", () => {
       expect(winLabel).toBeTruthy();
       expect(winLabel).toContain("+");
     }
+  });
+
+  it("identifies form controls and contentEditable targets in isTextInputTarget", () => {
+    expect(isTextInputTarget(null)).toBe(false);
+    expect(isTextInputTarget({ tagName: "DIV" } as unknown as EventTarget)).toBe(false);
+    expect(isTextInputTarget({ tagName: "INPUT" } as unknown as EventTarget)).toBe(true);
+    expect(isTextInputTarget({ tagName: "TEXTAREA" } as unknown as EventTarget)).toBe(true);
+    expect(isTextInputTarget({ tagName: "SELECT" } as unknown as EventTarget)).toBe(true);
+    expect(
+      isTextInputTarget({ tagName: "DIV", isContentEditable: true } as unknown as EventTarget),
+    ).toBe(true);
+  });
+
+  it("yields grid/global shortcuts when an overlay is open or target is inside a dialog/input", () => {
+    const insideFilter = {
+      tagName: "BUTTON",
+      closest: (sel: string) => (sel.includes(".column-filter-popover") ? {} : null),
+    } as unknown as EventTarget;
+    const plainGridDiv = {
+      tagName: "DIV",
+      closest: () => null,
+    } as unknown as EventTarget;
+
+    expect(shouldYieldShortcutToOverlay(plainGridDiv, false)).toBe(false);
+    expect(shouldYieldShortcutToOverlay(plainGridDiv, true)).toBe(true);
+    expect(shouldYieldShortcutToOverlay(insideFilter, false)).toBe(true);
+    expect(
+      shouldYieldShortcutToOverlay({ tagName: "INPUT" } as unknown as EventTarget, false),
+    ).toBe(true);
   });
 });

@@ -47,3 +47,42 @@ export function getToolbarShortcutLabel(
 ): string {
   return formatShortcut(TOOLBAR_SHORTCUTS[action], isMacPlatform);
 }
+
+const OVERLAY_SELECTOR = ".column-filter-popover, [role='dialog']";
+
+/**
+ * Returns true when `target` is an interactive text/form control that owns
+ * native editing shortcuts (Cmd/Ctrl+A, C, V, X, Z, arrows).
+ */
+export function isTextInputTarget(target: EventTarget | null): boolean {
+  if (!target || typeof target !== "object") return false;
+  const el = target as Partial<HTMLElement>;
+  const tag = typeof el.tagName === "string" ? el.tagName.toLowerCase() : "";
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  if (el.isContentEditable) return true;
+  return false;
+}
+
+/**
+ * Returns true when a grid/global shortcut must yield to an active form
+ * control, popover, or modal dialog.
+ */
+export function shouldYieldShortcutToOverlay(
+  target: EventTarget | null,
+  hasBlockingOverlay: boolean,
+): boolean {
+  if (hasBlockingOverlay || isTextInputTarget(target)) return true;
+  const el = target as Partial<HTMLElement> | null;
+  if (el && typeof el.closest === "function") {
+    return Boolean(el.closest(OVERLAY_SELECTOR));
+  }
+  return false;
+}
+
+/**
+ * Returns true when a blocking popover or modal dialog is currently mounted.
+ */
+export function hasOpenBlockingOverlay(): boolean {
+  if (typeof document === "undefined") return false;
+  return Boolean(document.querySelector(OVERLAY_SELECTOR));
+}

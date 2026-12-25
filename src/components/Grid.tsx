@@ -8,6 +8,7 @@ import {
   isColumnFilterActive,
   toBackendCriteria,
 } from "../utils/filterRules";
+import { hasOpenBlockingOverlay, shouldYieldShortcutToOverlay } from "../utils/shortcuts";
 import { IconFilter } from "../icons";
 
 const ROW_HEIGHT = 28;
@@ -84,16 +85,18 @@ export function measureTextWidth(text: string, font?: string): number {
   return width;
 }
 
+const MONO_FONT_FAMILY = '"UDEV Gothic", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
 /**
  * Retrieves the effective font string from a container DOM element.
  */
 export function getGridFont(container: HTMLElement | null): string {
   if (typeof window === "undefined" || !container) {
-    return "13px Inter, Avenir, Helvetica, Arial, sans-serif";
+    return `13px ${MONO_FONT_FAMILY}`;
   }
   const style = window.getComputedStyle(container);
   const size = style.fontSize || "13px";
-  const family = style.fontFamily || "Inter, Avenir, Helvetica, Arial, sans-serif";
+  const family = style.fontFamily || MONO_FONT_FAMILY;
   const weight = style.fontWeight || "400";
   return `${weight} ${size} ${family}`;
 }
@@ -1295,12 +1298,17 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
   }
 
   async function handleKeyDown(e: React.KeyboardEvent) {
-    // A cell being edited owns the keyboard outright — arrow keys move its
-    // caret, Cmd+A selects its text, Cmd+C/V work on its selection, etc.
-    // The keydown still bubbles up here from the `<textarea>` (it doesn't
-    // stop propagation), so every grid-level shortcut below must yield to
-    // it rather than hijack the field.
-    if (editingCell) return;
+    // A cell being edited, or an open popover/dialog (like ColumnFilterPopover
+    // mounted inside this scroll container), owns the keyboard outright —
+    // Cmd+A/V/C/Z, arrows, and Enter must stay in the dialog/field rather
+    // than hijacking the grid underneath.
+    if (
+      editingCell ||
+      activeFilterPopover ||
+      shouldYieldShortcutToOverlay(e.target, hasOpenBlockingOverlay())
+    ) {
+      return;
+    }
 
     const mod = e.metaKey || e.ctrlKey;
     const isArrow =

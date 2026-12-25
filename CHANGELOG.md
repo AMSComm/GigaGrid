@@ -2,6 +2,20 @@
 
 All notable changes to **Gigagrid** will be documented in this file.
 
+## [v0.5.10] - 2026-12-25
+
+### 🚀 Features & Enhancements
+- **Bundled Monospace Font (`UDEV Gothic`)**:
+  - Embedded `UDEV Gothic` (Regular & Bold, SIL Open Font License 1.1) directly into the application bundle so the data grid renders consistently across macOS, Windows, and Linux without requiring system font installation.
+  - Provides full Latin, Vietnamese, and Japanese (Hiragana, Katakana, half-width Katakana, and Kanji) coverage with accurate 1:2 halfwidth/fullwidth alignment and Canvas 2D auto-fit column width measurement.
+
+### 🐛 Bug Fixes
+- **Isolate Dialog & Popover Keyboard Shortcuts**:
+  - Fixed `Cmd/Ctrl+A`, `Cmd/Ctrl+V`, `Cmd/Ctrl+C`, `Cmd/Ctrl+Z`, arrow keys, and `Enter` leaking from `ColumnFilterPopover` inputs/controls to the underlying grid (`selectAll`, `pasteSelection`, `copySelection`, `undo`, navigation, cell edit).
+  - Hardened global and grid shortcut guards (`isTextInputTarget`, `shouldYieldShortcutToOverlay`, `hasOpenBlockingOverlay`) so native text selection and clipboard shortcuts stay scoped to active inputs, popovers, and modal dialogs (`ColumnFilterPopover`, `SearchPanel`, `Goto`, `UpdateDialog`).
+
+---
+
 ## [v0.5.9] - 2026-11-12
 
 ### 🚀 Features & Enhancements

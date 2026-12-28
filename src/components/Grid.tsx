@@ -85,7 +85,7 @@ export function measureTextWidth(text: string, font?: string): number {
   return width;
 }
 
-const MONO_FONT_FAMILY = '"UDEV Gothic", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+const MONO_FONT_FAMILY = '"Gigagrid Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
 /**
  * Retrieves the effective font string from a container DOM element.

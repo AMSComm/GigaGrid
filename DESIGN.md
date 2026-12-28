@@ -28,7 +28,7 @@ typography:
     fontWeight: 400
     lineHeight: 1.4
   monospace:
-    fontFamily: "\"UDEV Gothic\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontFamily: "\"Gigagrid Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.4

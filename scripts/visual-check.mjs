@@ -1296,18 +1296,18 @@ async function main() {
     const tabsAfterDrop = await page.evaluate(() => Array.from(document.querySelectorAll(".tab-title")).map((el) => el.textContent?.trim()));
     console.log("Tabs after drop (expect dropped.csv present):", tabsAfterDrop);
 
-    // --- Check 24: UDEV Gothic bundled monospace font + ColumnFilterPopover Cmd/Ctrl+A & Cmd/Ctrl+V isolation ---
+    // --- Check 24: Gigagrid Mono bundled monospace font + ColumnFilterPopover Cmd/Ctrl+A & Cmd/Ctrl+V isolation ---
     const gridFontFamily = await page.evaluate(async () => {
       await document.fonts.ready;
       const el = document.querySelector("[data-gigagrid-scroll]");
       return {
         fontFamily: el ? getComputedStyle(el).fontFamily : "",
-        udevLoaded: document.fonts.check('13px "UDEV Gothic"'),
+        fontLoaded: document.fonts.check('13px "Gigagrid Mono"'),
       };
     });
-    console.log("Grid fontFamily & UDEV Gothic loaded (expect true):", gridFontFamily);
-    if (!gridFontFamily.fontFamily.includes("UDEV Gothic") || !gridFontFamily.udevLoaded) {
-      throw new Error("Expected UDEV Gothic font to be loaded and applied on [data-gigagrid-scroll]");
+    console.log("Grid fontFamily & Gigagrid Mono loaded (expect true):", gridFontFamily);
+    if (!gridFontFamily.fontFamily.includes("Gigagrid Mono") || !gridFontFamily.fontLoaded) {
+      throw new Error("Expected Gigagrid Mono font to be loaded and applied on [data-gigagrid-scroll]");
     }
 
     // Click cell (0,0) first so grid selection is single-cell (no "selection:" in status bar)

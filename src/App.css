@@ -1,22 +1,22 @@
 @font-face {
-  font-family: "UDEV Gothic";
-  src: url("./assets/fonts/UDEVGothic-Regular.ttf") format("truetype");
+  font-family: "Gigagrid Mono";
+  src: url("./assets/fonts/GigagridMono-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "UDEV Gothic";
-  src: url("./assets/fonts/UDEVGothic-Bold.ttf") format("truetype");
+  font-family: "Gigagrid Mono";
+  src: url("./assets/fonts/GigagridMono-Bold.woff2") format("woff2");
   font-weight: 600;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "UDEV Gothic";
-  src: url("./assets/fonts/UDEVGothic-Bold.ttf") format("truetype");
+  font-family: "Gigagrid Mono";
+  src: url("./assets/fonts/GigagridMono-Bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
@@ -24,7 +24,7 @@
 
 :root {
   --font-sans: Inter, Avenir, Helvetica, Arial, sans-serif;
-  --font-mono: "UDEV Gothic", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: "Gigagrid Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 24px;
@@ -548,6 +548,7 @@ button {
 
 [data-gigagrid-scroll] {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
 }
 
 .column-filter-popover {

@@ -2,6 +2,14 @@
 
 All notable changes to **Gigagrid** will be documented in this file.
 
+## [v0.5.13] - 2026-12-29
+
+### 🐛 Bug Fixes
+- **Column Header & Data Row Width Alignment**:
+  - Applied `boxSizing: "border-box"` to frozen header row (Row 0) and data row cell wrappers in `Grid.tsx` to match the chrome column number header cells, eliminating the cumulative `1px`-per-column border width drift across columns (including frozen columns).
+
+---
+
 ## [v0.5.12] - 2026-12-29
 
 ### 🚀 Features & Enhancements

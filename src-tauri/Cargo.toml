@@ -1,6 +1,6 @@
 [package]
 name = "gigagrid-core"
-version = "0.5.12"
+version = "0.5.13"
 description = "Cross-platform desktop CSV/TSV editor for GB-scale files"
 authors = ["AM Software"]
 edition = "2021"

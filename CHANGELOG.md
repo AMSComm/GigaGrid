@@ -2,6 +2,24 @@
 
 All notable changes to **Gigagrid** will be documented in this file.
 
+## [v0.5.12] - 2026-12-29
+
+### 🚀 Features & Enhancements
+- **Automatic Column Alignment & Centered Frozen Header**:
+  - Inferred per-column alignment in a single pass from the initial 100-row auto-fit sample (`computeAllColumnAlignments`): numeric columns (excluding leading-zero identifiers) align **right**, fixed-format dates/times and strict fixed-length codes align **center**, and variable text aligns **left**.
+  - Centered all frozen header row (Row 0) cells when Freeze Header is enabled, using pre-allocated static cell styles in `Cell.tsx` to preserve virtual-scroll performance.
+- **Multi-Value List Filtering (`Is one of (list)` & `Contains any of (list)`)**:
+  - Added `inList` and `containsAny` filter conditions supporting newline- or comma-separated multi-value lists—ideal when a column exceeds 1,000 unique values.
+  - Backed `inList` with a pre-compiled `HashSet` (O(1) lookup) and stack-buffered ASCII lowercasing (`with_lowercased`) in Rust for zero per-row heap allocations on large files.
+
+### 🐛 Bug Fixes
+- **Column Header Filter Icon Spacing**:
+  - Reserved horizontal padding (`MIN_CHROME_COL_WIDTH = 64`, `CHROME_HEADER_FILTER_RESERVE = 48`) and added symmetric header cell padding so narrow columns (1–2 digits) no longer overlap the column filter icon.
+- **Default Column Filter Condition**:
+  - Defaulted `ColumnFilterPopover` to `Text contains` with auto-focused input, treating an empty value identically to `None` across both frontend criteria and Rust `FilterCriterion::is_active`.
+
+---
+
 ## [v0.5.11] - 2026-12-29
 
 ### 🎨 Visual & Typography

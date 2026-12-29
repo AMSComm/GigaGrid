@@ -167,10 +167,47 @@ pub enum ConditionType {
     TextStartsWith,
     TextEndsWith,
     TextExactly,
+    InList,
+    ContainsAny,
     GreaterThan,
     GreaterThanOrEqual,
     LessThan,
     LessThanOrEqual,
+}
+
+impl ConditionType {
+    pub fn requires_value(&self) -> bool {
+        !matches!(self, ConditionType::None | ConditionType::IsEmpty | ConditionType::IsNotEmpty)
+    }
+}
+
+/// Splits multi-value filter text by newlines when multiline, or by commas when single-line.
+fn parse_multi_values(raw: &str) -> Vec<String> {
+    let sep = if raw.contains('\n') { '\n' } else { ',' };
+    raw.split(sep)
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_lowercase())
+        .collect()
+}
+
+/// Calls `f` with a lowercased `&str` for `text`, using a stack buffer for ASCII
+/// strings up to 256 bytes to avoid per-row heap allocations on large scans.
+#[inline]
+fn with_lowercased<R>(text: &str, f: impl FnOnce(&str) -> R) -> R {
+    if text.is_ascii() && text.len() <= 256 {
+        let mut buf = [0u8; 256];
+        let bytes = text.as_bytes();
+        for (dst, &b) in buf[..bytes.len()].iter_mut().zip(bytes.iter()) {
+            *dst = b.to_ascii_lowercase();
+        }
+        // Safety: every byte came from valid ASCII and was lowercased within ASCII.
+        let lower = unsafe { std::str::from_utf8_unchecked(&buf[..bytes.len()]) };
+        f(lower)
+    } else {
+        let lower = text.to_lowercase();
+        f(&lower)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
@@ -194,7 +231,17 @@ impl FilterCriterion {
         }
         if let Some(ref cond) = self.condition {
             if *cond != ConditionType::None {
-                return true;
+                if !cond.requires_value() {
+                    return true;
+                }
+                if self
+                    .condition_value
+                    .as_deref()
+                    .map(|s| !s.trim().is_empty())
+                    .unwrap_or(false)
+                {
+                    return true;
+                }
             }
         }
         if self.selected_values.is_some() {
@@ -212,6 +259,8 @@ pub struct CompiledFilter<'a> {
     pub condition_val_raw: String,
     pub condition_val_lower: String,
     pub condition_val_num: Option<f64>,
+    pub in_list_set: std::collections::HashSet<String>,
+    pub contains_any_list: Vec<String>,
     pub selected_values: Option<std::collections::HashSet<&'a str>>,
     pub has_blanks_selected: bool,
 }
@@ -220,46 +269,71 @@ impl<'a> CompiledFilter<'a> {
     pub fn matches(&self, cell: &str) -> bool {
         // 1. Legacy query check (if present)
         if let Some(ref needle) = self.legacy_query_lower {
-            if !cell.to_lowercase().contains(needle) {
+            if !with_lowercased(cell, |lower| lower.contains(needle.as_str())) {
                 return false;
             }
         }
 
         // 2. Condition check
         if let Some(ref cond) = self.condition {
-            let is_empty = cell.trim().is_empty();
+            let trimmed = cell.trim();
+            let is_empty = trimmed.is_empty();
             let passes = match cond {
                 ConditionType::None => true,
                 ConditionType::IsEmpty => is_empty,
                 ConditionType::IsNotEmpty => !is_empty,
-                ConditionType::TextContains => cell.to_lowercase().contains(&self.condition_val_lower),
-                ConditionType::TextNotContains => !cell.to_lowercase().contains(&self.condition_val_lower),
-                ConditionType::TextStartsWith => cell.to_lowercase().starts_with(&self.condition_val_lower),
-                ConditionType::TextEndsWith => cell.to_lowercase().ends_with(&self.condition_val_lower),
-                ConditionType::TextExactly => cell.eq_ignore_ascii_case(&self.condition_val_raw),
+                ConditionType::TextContains => {
+                    self.condition_val_lower.is_empty()
+                        || with_lowercased(cell, |lower| lower.contains(&self.condition_val_lower))
+                }
+                ConditionType::TextNotContains => {
+                    self.condition_val_lower.is_empty()
+                        || with_lowercased(cell, |lower| !lower.contains(&self.condition_val_lower))
+                }
+                ConditionType::TextStartsWith => {
+                    self.condition_val_lower.is_empty()
+                        || with_lowercased(cell, |lower| lower.starts_with(&self.condition_val_lower))
+                }
+                ConditionType::TextEndsWith => {
+                    self.condition_val_lower.is_empty()
+                        || with_lowercased(cell, |lower| lower.ends_with(&self.condition_val_lower))
+                }
+                ConditionType::TextExactly => {
+                    self.condition_val_raw.is_empty() || cell.eq_ignore_ascii_case(&self.condition_val_raw)
+                }
+                ConditionType::InList => {
+                    self.in_list_set.is_empty()
+                        || with_lowercased(trimmed, |lower| self.in_list_set.contains(lower))
+                }
+                ConditionType::ContainsAny => {
+                    self.contains_any_list.is_empty()
+                        || with_lowercased(cell, |lower| {
+                            self.contains_any_list.iter().any(|needle| lower.contains(needle.as_str()))
+                        })
+                }
                 ConditionType::GreaterThan => {
-                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, cell.trim().parse::<f64>()) {
+                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, trimmed.parse::<f64>()) {
                         cell_n > cn
                     } else {
                         cell > self.condition_val_raw.as_str()
                     }
                 }
                 ConditionType::GreaterThanOrEqual => {
-                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, cell.trim().parse::<f64>()) {
+                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, trimmed.parse::<f64>()) {
                         cell_n >= cn
                     } else {
                         cell >= self.condition_val_raw.as_str()
                     }
                 }
                 ConditionType::LessThan => {
-                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, cell.trim().parse::<f64>()) {
+                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, trimmed.parse::<f64>()) {
                         cell_n < cn
                     } else {
                         cell < self.condition_val_raw.as_str()
                     }
                 }
                 ConditionType::LessThanOrEqual => {
-                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, cell.trim().parse::<f64>()) {
+                    if let (Some(cn), Ok(cell_n)) = (self.condition_val_num, trimmed.parse::<f64>()) {
                         cell_n <= cn
                     } else {
                         cell <= self.condition_val_raw.as_str()
@@ -503,6 +577,24 @@ pub fn sorted_filtered_view(
                 let raw_val = f.condition_value.as_deref().unwrap_or("").trim().to_string();
                 let lower_val = raw_val.to_lowercase();
                 let num_val = raw_val.parse::<f64>().ok();
+                let effective_condition = f.condition.as_ref().and_then(|c| {
+                    if *c == ConditionType::None || (c.requires_value() && raw_val.is_empty()) {
+                        None
+                    } else {
+                        Some(c.clone())
+                    }
+                });
+                let (in_list_set, contains_any_list) = match effective_condition {
+                    Some(ConditionType::InList) => {
+                        let set: std::collections::HashSet<String> =
+                            parse_multi_values(&raw_val).into_iter().collect();
+                        (set, Vec::new())
+                    }
+                    Some(ConditionType::ContainsAny) => {
+                        (std::collections::HashSet::new(), parse_multi_values(&raw_val))
+                    }
+                    _ => (std::collections::HashSet::new(), Vec::new()),
+                };
 
                 let mut has_blanks = false;
                 let selected_set = f.selected_values.as_ref().map(|vals| {
@@ -520,10 +612,12 @@ pub fn sorted_filtered_view(
                     orig_col,
                     logical_col: f.col,
                     legacy_query_lower,
-                    condition: f.condition.clone(),
+                    condition: effective_condition,
                     condition_val_raw: raw_val,
                     condition_val_lower: lower_val,
                     condition_val_num: num_val,
+                    in_list_set,
+                    contains_any_list,
                     selected_values: selected_set,
                     has_blanks_selected: has_blanks,
                 }
@@ -1019,6 +1113,37 @@ mod tests {
         }];
         let view_sw = sorted_filtered_view(&overlay, &index, &mut file, None, false, &filter_sw, true);
         assert_eq!(view_sw, vec![0, 1, 4]);
+
+        // Empty TextContains behaves identically to None (returns all rows)
+        let filter_empty_contains = vec![FilterCriterion {
+            col: Some(2),
+            condition: Some(ConditionType::TextContains),
+            condition_value: Some("   ".to_string()),
+            ..Default::default()
+        }];
+        assert!(!filter_empty_contains[0].is_active());
+        let view_all = sorted_filtered_view(&overlay, &index, &mut file, None, false, &filter_empty_contains, true);
+        assert_eq!(view_all, vec![0, 1, 2, 3, 4]);
+
+        // Test InList (newline-separated) on Col 0: rows 1 ("1") and 4 ("4")
+        let filter_in_list = vec![FilterCriterion {
+            col: Some(0),
+            condition: Some(ConditionType::InList),
+            condition_value: Some("1\n4".to_string()),
+            ..Default::default()
+        }];
+        let view_in = sorted_filtered_view(&overlay, &index, &mut file, None, false, &filter_in_list, true);
+        assert_eq!(view_in, vec![0, 1, 4]);
+
+        // Test ContainsAny (comma-separated) on Col 2: rows 1, 2, 4 ("act" or "pend")
+        let filter_any = vec![FilterCriterion {
+            col: Some(2),
+            condition: Some(ConditionType::ContainsAny),
+            condition_value: Some("act, pend".to_string()),
+            ..Default::default()
+        }];
+        let view_any = sorted_filtered_view(&overlay, &index, &mut file, None, false, &filter_any, true);
+        assert_eq!(view_any, vec![0, 1, 2, 4]);
 
         std::fs::remove_file(&path).ok();
     }

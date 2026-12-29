@@ -1,10 +1,11 @@
 import { memo, useEffect, useRef, useState } from "react";
+import type { CellAlign } from "../utils/colAlignment";
 
 const MIN_WIDTH = 100;
 const MIN_HEIGHT = 28;
 const EDGE_MARGIN = 4;
 
-const STATIC_CELL_STYLE: React.CSSProperties = {
+const STATIC_CELL_STYLE_BASE: React.CSSProperties = {
   boxSizing: "border-box",
   padding: "0 6px",
   whiteSpace: "nowrap",
@@ -12,6 +13,18 @@ const STATIC_CELL_STYLE: React.CSSProperties = {
   textOverflow: "ellipsis",
   width: "100%",
   position: "relative",
+};
+
+const STATIC_CELL_STYLES: Record<CellAlign, React.CSSProperties> = {
+  left: STATIC_CELL_STYLE_BASE,
+  center: { ...STATIC_CELL_STYLE_BASE, textAlign: "center" },
+  right: { ...STATIC_CELL_STYLE_BASE, textAlign: "right" },
+};
+
+const STATIC_CELL_STYLES_FILTER_RESERVED: Record<CellAlign, React.CSSProperties> = {
+  left: { ...STATIC_CELL_STYLE_BASE, paddingRight: 24 },
+  center: { ...STATIC_CELL_STYLE_BASE, textAlign: "center", padding: "0 24px" },
+  right: { ...STATIC_CELL_STYLE_BASE, textAlign: "right", paddingRight: 24 },
 };
 
 const MODIFIED_DOT_STYLE: React.CSSProperties = {
@@ -33,6 +46,8 @@ interface CellProps {
   onEditEnd: () => void;
   onOverflow?: () => void;
   isModified?: boolean;
+  align?: CellAlign;
+  reserveFilterSpace?: boolean;
 }
 
 interface EditingCellProps {
@@ -132,6 +147,8 @@ export const Cell = memo(function Cell({
   onEditEnd,
   onOverflow,
   isModified,
+  align = "left",
+  reserveFilterSpace = false,
 }: CellProps) {
   if (editing) {
     return (
@@ -144,10 +161,14 @@ export const Cell = memo(function Cell({
     );
   }
 
+  const cellStyle = reserveFilterSpace
+    ? STATIC_CELL_STYLES_FILTER_RESERVED[align]
+    : STATIC_CELL_STYLES[align];
+
   return (
     <div
       onDoubleClick={onRequestEdit}
-      style={STATIC_CELL_STYLE}
+      style={cellStyle}
     >
       {isModified && (
         <span

@@ -32,11 +32,13 @@ export function ColumnFilterPopover({
   onClose,
 }: ColumnFilterPopoverProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const conditionInputRef = useRef<HTMLInputElement>(null);
+  const conditionTextareaRef = useRef<HTMLTextAreaElement>(null);
   const conditionSelectId = useId();
   const conditionValueInputId = useId();
 
-  // Sort state / actions
-  const [condition, setCondition] = useState<ConditionType>(currentFilter?.condition ?? "none");
+  // Sort state / actions — default to Text contains (empty works identically to None)
+  const [condition, setCondition] = useState<ConditionType>(currentFilter?.condition ?? "textContains");
   const [conditionValue, setConditionValue] = useState<string>(currentFilter?.conditionValue ?? "");
 
   // Distinct values state
@@ -77,11 +79,15 @@ export function ColumnFilterPopover({
     };
   }, [tabId, col, currentFilter?.selectedValues]);
 
-  // Focus popover container on mount so focus leaves the grid underneath,
+  // Focus condition input (or popover container) on mount so user can type immediately
   // and handle click-outside / Escape dismissal.
   useEffect(() => {
     const el = containerRef.current;
-    if (el && !el.contains(document.activeElement)) {
+    if (conditionInputRef.current) {
+      conditionInputRef.current.focus({ preventScroll: true });
+    } else if (conditionTextareaRef.current) {
+      conditionTextareaRef.current.focus({ preventScroll: true });
+    } else if (el && !el.contains(document.activeElement)) {
       el.focus({ preventScroll: true });
     }
     function onDocClick(e: MouseEvent) {
@@ -150,7 +156,9 @@ export function ColumnFilterPopover({
   };
 
   const handleApply = () => {
-    const isCondActive = condition !== "none";
+    const hasNonEmptyValue = conditionValue.trim().length > 0;
+    const isCondActive =
+      condition !== "none" && (!selectedConditionMeta?.requiresValue || hasNonEmptyValue);
     let finalSelectedValues: string[] | undefined = undefined;
 
     if (hasCustomValueSelection && distinctResult && !distinctResult.exceededLimit) {
@@ -320,28 +328,57 @@ export function ColumnFilterPopover({
               </option>
             ))}
           </select>
-          {selectedConditionMeta?.requiresValue && (
-            <input
-              id={conditionValueInputId}
-              type="text"
-              placeholder="Value or pattern…"
-              value={conditionValue}
-              onChange={(e) => setConditionValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleApply();
-              }}
-              style={{
-                width: "100%",
-                padding: "4px 6px",
-                borderRadius: 4,
-                border: "1px solid var(--border, #e5e7eb)",
-                background: "var(--bg, #fff)",
-                color: "var(--fg, inherit)",
-                fontSize: 12,
-                boxSizing: "border-box",
-              }}
-            />
-          )}
+          {selectedConditionMeta?.requiresValue &&
+            (selectedConditionMeta.multiline ? (
+              <textarea
+                ref={conditionTextareaRef}
+                id={conditionValueInputId}
+                rows={3}
+                placeholder="One value per line, or comma-separated…"
+                value={conditionValue}
+                onChange={(e) => setConditionValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    handleApply();
+                  }
+                }}
+                style={{
+                  width: "100%",
+                  padding: "4px 6px",
+                  borderRadius: 4,
+                  border: "1px solid var(--border, #e5e7eb)",
+                  background: "var(--bg, #fff)",
+                  color: "var(--fg, inherit)",
+                  fontSize: 12,
+                  boxSizing: "border-box",
+                  resize: "vertical",
+                  fontFamily: "inherit",
+                }}
+              />
+            ) : (
+              <input
+                ref={conditionInputRef}
+                id={conditionValueInputId}
+                type="text"
+                placeholder="Value or pattern…"
+                value={conditionValue}
+                onChange={(e) => setConditionValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleApply();
+                }}
+                style={{
+                  width: "100%",
+                  padding: "4px 6px",
+                  borderRadius: 4,
+                  border: "1px solid var(--border, #e5e7eb)",
+                  background: "var(--bg, #fff)",
+                  color: "var(--fg, inherit)",
+                  fontSize: 12,
+                  boxSizing: "border-box",
+                }}
+              />
+            ))}
         </div>
 
         {/* Block 3: Filter by Values */}
@@ -369,7 +406,8 @@ export function ColumnFilterPopover({
                 lineHeight: "15px",
               }}
             >
-              Over 1,000 unique values. Use <strong>Filter by condition</strong> above to filter this column.
+              Over 1,000 unique values. Use <strong>Filter by condition</strong> above (choose{" "}
+              <em>Is one of (list)</em> or <em>Contains any of (list)</em> for multiple values).
             </div>
           )}
 

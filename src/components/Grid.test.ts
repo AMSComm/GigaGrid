@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CELL_HORIZONTAL_PADDING,
+  CHROME_HEADER_FILTER_RESERVE,
   computeCellBackground,
   computeDomRowTop,
   computeGutterWidth,
@@ -12,6 +13,7 @@ import {
   MAX_AUTOFIT_COL_WIDTH,
   MAX_SCROLL_CONTAINER_HEIGHT,
   measureTextWidth,
+  MIN_CHROME_COL_WIDTH,
   MIN_COL_WIDTH,
   MIN_GUTTER_WIDTH,
   physicalToVirtualScrollTop,
@@ -483,6 +485,34 @@ describe("computeAutoFitColWidth", () => {
     ];
     const width = computeAutoFitColWidth(2, rows, fakeMeasure);
     expect(width).toBeGreaterThan(MIN_COL_WIDTH);
+  });
+
+  it("reserves space for the chrome filter icon without clipping column numbers", () => {
+    const rows = [["11", "3"]];
+    const width = computeAutoFitColWidth(
+      1,
+      rows,
+      fakeMeasure,
+      undefined,
+      MIN_CHROME_COL_WIDTH,
+      MAX_AUTOFIT_COL_WIDTH,
+      CELL_HORIZONTAL_PADDING,
+      CHROME_HEADER_FILTER_RESERVE,
+    );
+    expect(width).toBe(MIN_CHROME_COL_WIDTH);
+
+    const wideColWidth = computeAutoFitColWidth(
+      999,
+      [[""]],
+      fakeMeasure,
+      undefined,
+      MIN_CHROME_COL_WIDTH,
+      MAX_AUTOFIT_COL_WIDTH,
+      CELL_HORIZONTAL_PADDING,
+      CHROME_HEADER_FILTER_RESERVE,
+    );
+    // "1000" -> 32px + 48px reserve = 80px
+    expect(wideColWidth).toBe(80);
   });
 });
 

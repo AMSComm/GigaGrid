@@ -51,6 +51,8 @@ export type ConditionType =
   | "textStartsWith"
   | "textEndsWith"
   | "textExactly"
+  | "inList"
+  | "containsAny"
   | "greaterThan"
   | "greaterThanOrEqual"
   | "lessThan"
@@ -69,7 +71,14 @@ export interface DistinctValuesResult {
   exceededLimit: boolean;
 }
 
-export const CONDITION_OPTIONS: { value: ConditionType; label: string; requiresValue: boolean }[] = [
+export interface ConditionOptionMeta {
+  value: ConditionType;
+  label: string;
+  requiresValue: boolean;
+  multiline?: boolean;
+}
+
+export const CONDITION_OPTIONS: ConditionOptionMeta[] = [
   { value: "none", label: "None", requiresValue: false },
   { value: "isEmpty", label: "Is empty", requiresValue: false },
   { value: "isNotEmpty", label: "Is not empty", requiresValue: false },
@@ -78,15 +87,28 @@ export const CONDITION_OPTIONS: { value: ConditionType; label: string; requiresV
   { value: "textStartsWith", label: "Text starts with", requiresValue: true },
   { value: "textEndsWith", label: "Text ends with", requiresValue: true },
   { value: "textExactly", label: "Text is exactly", requiresValue: true },
+  { value: "inList", label: "Is one of (list)", requiresValue: true, multiline: true },
+  { value: "containsAny", label: "Contains any of (list)", requiresValue: true, multiline: true },
   { value: "greaterThan", label: "Greater than (>)", requiresValue: true },
   { value: "greaterThanOrEqual", label: "Greater than or equal (>=)", requiresValue: true },
   { value: "lessThan", label: "Less than (<)", requiresValue: true },
   { value: "lessThanOrEqual", label: "Less than or equal (<=)", requiresValue: true },
 ];
 
+export function conditionRequiresValue(condition?: ConditionType): boolean {
+  if (!condition) return false;
+  return Boolean(CONDITION_OPTIONS.find((opt) => opt.value === condition)?.requiresValue);
+}
+
+export function hasEffectiveCondition(filter?: ColumnFilter): boolean {
+  if (!filter?.condition || filter.condition === "none") return false;
+  if (!conditionRequiresValue(filter.condition)) return true;
+  return (filter.conditionValue?.trim().length ?? 0) > 0;
+}
+
 export function isColumnFilterActive(filter?: ColumnFilter): boolean {
   if (!filter) return false;
-  if (filter.condition && filter.condition !== "none") {
+  if (hasEffectiveCondition(filter)) {
     return true;
   }
   if (filter.selectedValues !== undefined) {
@@ -105,10 +127,13 @@ export function countActiveColumnFilters(filters: Record<number, ColumnFilter> |
 export function toBackendCriteria(filters: Record<number, ColumnFilter>): any[] {
   return Object.values(filters)
     .filter(isColumnFilterActive)
-    .map((f) => ({
-      col: f.col,
-      condition: f.condition && f.condition !== "none" ? f.condition : undefined,
-      conditionValue: f.conditionValue ? f.conditionValue.trim() : undefined,
-      selectedValues: f.selectedValues,
-    }));
+    .map((f) => {
+      const effectiveCond = hasEffectiveCondition(f);
+      return {
+        col: f.col,
+        condition: effectiveCond ? f.condition : undefined,
+        conditionValue: effectiveCond && f.conditionValue ? f.conditionValue.trim() : undefined,
+        selectedValues: f.selectedValues,
+      };
+    });
 }

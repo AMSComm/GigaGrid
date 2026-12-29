@@ -1357,6 +1357,22 @@ async function main() {
     const filterPopoverGone = await page.evaluate(() => !document.querySelector(".column-filter-popover"));
     console.log("ColumnFilterPopover closed on Escape (expect true):", filterPopoverGone);
 
+    // Verify default condition is "textContains" and empty OK keeps filter inactive
+    await filterColBtn.click();
+    await page.waitForSelector(".column-filter-popover select");
+    const defaultCond = await page.$eval(".column-filter-popover select", (s) => s.value);
+    console.log("ColumnFilterPopover default condition (expect 'textContains'):", defaultCond);
+    if (defaultCond !== "textContains") {
+      throw new Error("Expected default condition to be textContains");
+    }
+    await page.click(".column-filter-popover button:has-text('OK')");
+    await page.waitForTimeout(100);
+    const activeAfterEmptyOk = await page.$eval('[aria-label="Filter column 1"]', (b) => b.getAttribute("data-active"));
+    console.log("Filter active after empty Text contains OK (expect 'false'):", activeAfterEmptyOk);
+    if (activeAfterEmptyOk !== "false") {
+      throw new Error("Empty textContains should behave like None");
+    }
+
     await browser.close();
   } finally {
     vite.kill();

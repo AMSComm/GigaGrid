@@ -9,6 +9,7 @@ import {
   toBackendCriteria,
 } from "../utils/filterRules";
 import { hasOpenBlockingOverlay, shouldYieldShortcutToOverlay } from "../utils/shortcuts";
+import { computeAllColumnAlignments, type CellAlign } from "../utils/colAlignment";
 import { IconFilter } from "../icons";
 
 const ROW_HEIGHT = 28;
@@ -32,6 +33,8 @@ export function computeGutterWidth(rowCount: number): number {
 const HEADER_HEIGHT = ROW_HEIGHT;
 const MIN_ROW_HEIGHT = 18;
 export const MIN_COL_WIDTH = 40;
+export const MIN_CHROME_COL_WIDTH = 64;
+export const CHROME_HEADER_FILTER_RESERVE = 48;
 export const DEFAULT_COL_WIDTH = 100;
 export const MAX_AUTOFIT_COL_WIDTH = 800;
 export const CELL_HORIZONTAL_PADDING = 24;
@@ -114,6 +117,7 @@ export function computeAutoFitColWidth(
   minWidth: number = MIN_COL_WIDTH,
   maxWidth: number = MAX_AUTOFIT_COL_WIDTH,
   padding: number = CELL_HORIZONTAL_PADDING,
+  chromeReserve: number = 0,
 ): number {
   let maxTextWidth = 0;
 
@@ -121,9 +125,6 @@ export function computeAutoFitColWidth(
     const line = getLongestLine(headerText);
     maxTextWidth = Math.max(maxTextWidth, measureText(line));
   }
-
-  const chromeLabel = String(colIndex + 1);
-  maxTextWidth = Math.max(maxTextWidth, measureText(chromeLabel));
 
   for (const row of rows) {
     if (row && colIndex < row.length) {
@@ -138,7 +139,9 @@ export function computeAutoFitColWidth(
     }
   }
 
-  const calculated = Math.ceil(maxTextWidth + padding);
+  const chromeLabel = String(colIndex + 1);
+  const chromeWidth = measureText(chromeLabel) + Math.max(padding, chromeReserve);
+  const calculated = Math.ceil(Math.max(maxTextWidth + padding, chromeWidth));
   return Math.min(maxWidth, Math.max(minWidth, calculated));
 }
 
@@ -167,6 +170,7 @@ export function computeAutoFitAllColWidths(
   minWidth: number = MIN_COL_WIDTH,
   maxWidth: number = MAX_AUTOFIT_COL_WIDTH,
   padding: number = CELL_HORIZONTAL_PADDING,
+  chromeReserve: number = 0,
 ): Record<number, number> {
   const result: Record<number, number> = {};
   for (let c = 0; c < colCount; c++) {
@@ -178,6 +182,7 @@ export function computeAutoFitAllColWidths(
       minWidth,
       maxWidth,
       padding,
+      chromeReserve,
     );
   }
   return result;
@@ -525,18 +530,36 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
     onStatsChangeRef.current?.(stats);
   };
   const [colWidths, setColWidths] = useState<Record<number, number>>({});
+  const [colAlignments, setColAlignments] = useState<Record<number, CellAlign>>({});
   const selectingRef = useRef(false);
   const hasAutoFittedRef = useRef(false);
 
   useEffect(() => {
     hasAutoFittedRef.current = false;
     setColWidths({});
+    setColAlignments({});
     setRowsByIndex(new Map());
   }, [tabId]);
+
+  useEffect(() => {
+    if (!hasAutoFittedRef.current || rowsByIndex.size === 0) return;
+    const sample: Array<string[] | undefined> = [];
+    const limit = Math.min(rowCount, INITIAL_AUTOFIT_SAMPLE_ROWS);
+    for (let r = 0; r < limit; r++) {
+      const row = rowsByIndex.get(r);
+      if (row) sample.push(row);
+    }
+    if (sample.length === 0) return;
+    const count = Math.max(sample[0]?.length ?? 0, getMaxColCount(sample));
+    setColAlignments(computeAllColumnAlignments(sample, count, freezeHeader));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freezeHeader]);
 
   function autoFitCol(colIndex: number) {
     const font = getGridFont(containerRef.current);
     const measure = (text: string) => measureTextWidth(text, font);
+    const fitMinWidth = showGridChrome ? MIN_CHROME_COL_WIDTH : MIN_COL_WIDTH;
+    const chromeReserve = showGridChrome ? CHROME_HEADER_FILTER_RESERVE : 0;
 
     // If the clicked column is part of a full-column selection spanning multiple columns,
     // auto-fit all selected columns (Excel behavior)
@@ -565,6 +588,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
           rowsByIndex.values(),
           measure,
           rowsByIndex.get(0)?.[c],
+          fitMinWidth,
+          MAX_AUTOFIT_COL_WIDTH,
+          CELL_HORIZONTAL_PADDING,
+          chromeReserve,
         );
       }
       return next;
@@ -575,6 +602,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
     const font = getGridFont(containerRef.current);
     const measure = (text: string) => measureTextWidth(text, font);
     const count = Math.max(getEffectiveColCount(), getMaxColCount(rowsByIndex.values()));
+    const fitMinWidth = showGridChrome ? MIN_CHROME_COL_WIDTH : MIN_COL_WIDTH;
+    const chromeReserve = showGridChrome ? CHROME_HEADER_FILTER_RESERVE : 0;
     setColWidths((prev) => ({
       ...prev,
       ...computeAutoFitAllColWidths(
@@ -582,6 +611,10 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
         count,
         measure,
         rowsByIndex.get(0),
+        fitMinWidth,
+        MAX_AUTOFIT_COL_WIDTH,
+        CELL_HORIZONTAL_PADDING,
+        chromeReserve,
       ),
     }));
   }
@@ -762,6 +795,27 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
     },
   }));
 
+  function applyInitialSampleMetrics(rows: string[][]) {
+    hasAutoFittedRef.current = true;
+    const font = getGridFont(containerRef.current);
+    const measure = (text: string) => measureTextWidth(text, font);
+    const count = Math.max(rows[0]?.length ?? 0, getMaxColCount(rows));
+    const fitMinWidth = showGridChrome ? MIN_CHROME_COL_WIDTH : MIN_COL_WIDTH;
+    const chromeReserve = showGridChrome ? CHROME_HEADER_FILTER_RESERVE : 0;
+    const autoWidths = computeAutoFitAllColWidths(
+      rows,
+      count,
+      measure,
+      rows[0],
+      fitMinWidth,
+      MAX_AUTOFIT_COL_WIDTH,
+      CELL_HORIZONTAL_PADDING,
+      chromeReserve,
+    );
+    setColWidths((prev) => ({ ...autoWidths, ...prev }));
+    setColAlignments(computeAllColumnAlignments(rows, count, freezeHeader));
+  }
+
   useEffect(() => {
     if (range.count === 0) return;
     const fetchStart = freezeHeader ? range.start + 1 : range.start;
@@ -803,12 +857,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
             return next;
           });
           if (!hasAutoFittedRef.current && actualStart === 0 && rows.length > 0) {
-            hasAutoFittedRef.current = true;
-            const font = getGridFont(containerRef.current);
-            const measure = (text: string) => measureTextWidth(text, font);
-            const colCount = Math.max(rows[0]?.length ?? 0, getMaxColCount(rows));
-            const autoWidths = computeAutoFitAllColWidths(rows, colCount, measure, rows[0]);
-            setColWidths((prev) => ({ ...autoWidths, ...prev }));
+            applyInitialSampleMetrics(rows);
           }
           onError?.(null);
         })
@@ -833,12 +882,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
           return next;
         });
         if (!hasAutoFittedRef.current) {
-          hasAutoFittedRef.current = true;
-          const font = getGridFont(containerRef.current);
-          const measure = (text: string) => measureTextWidth(text, font);
-          const colCount = Math.max(rows[0]?.length ?? 0, getMaxColCount(rows));
-          const autoWidths = computeAutoFitAllColWidths(rows, colCount, measure, rows[0]);
-          setColWidths((prev) => ({ ...autoWidths, ...prev }));
+          applyInitialSampleMetrics(rows);
         }
         onError?.(null);
       })
@@ -1484,6 +1528,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                   flexShrink: 0,
                   width: colWidths[c] ?? DEFAULT_COL_WIDTH,
                   height: HEADER_HEIGHT,
+                  boxSizing: "border-box",
+                  padding: "0 24px",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1503,7 +1549,9 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                     : {}),
                 }}
               >
-                <span>{c + 1}</span>
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {c + 1}
+                </span>
                 <button
                   type="button"
                   className="col-filter-btn"
@@ -1518,7 +1566,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                   onMouseDown={(e) => e.stopPropagation()}
                   style={{
                     position: "absolute",
-                    right: 6,
+                    right: 4,
                     top: "50%",
                     transform: "translateY(-50%)",
                     background: isFiltered ? "var(--primary-subtle, rgba(57,108,216,0.15))" : "transparent",
@@ -1644,6 +1692,8 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                     onOverflow={() => handleOverflow(0)}
                     onEditEnd={endEdit}
                     isModified={Boolean(filterActive && filterEdits?.has(`0,${ci}`))}
+                    align="center"
+                    reserveFilterSpace={!showGridChrome}
                   />
                   {!showGridChrome && (
                     <button
@@ -1812,6 +1862,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                         onOverflow={() => handleOverflow(rowIndex)}
                         onEditEnd={endEdit}
                         isModified={Boolean(filterActive && filterEdits?.has(`${rowIndex},${ci}`))}
+                        align={colAlignments[ci] ?? "left"}
                       />
                     </div>
                   ))

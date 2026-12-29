@@ -256,7 +256,11 @@ describe("filterRules utilities", () => {
     it("isColumnFilterActive detects active condition or selectedValues", () => {
       expect(isColumnFilterActive(undefined)).toBe(false);
       expect(isColumnFilterActive({ col: 0, condition: "none" })).toBe(false);
+      expect(isColumnFilterActive({ col: 0, condition: "textContains", conditionValue: "" })).toBe(false);
+      expect(isColumnFilterActive({ col: 0, condition: "textContains", conditionValue: "   " })).toBe(false);
       expect(isColumnFilterActive({ col: 0, condition: "textContains", conditionValue: "test" })).toBe(true);
+      expect(isColumnFilterActive({ col: 0, condition: "inList", conditionValue: "A\nB" })).toBe(true);
+      expect(isColumnFilterActive({ col: 0, condition: "containsAny", conditionValue: "foo, bar" })).toBe(true);
       expect(isColumnFilterActive({ col: 0, condition: "isEmpty" })).toBe(true);
       expect(isColumnFilterActive({ col: 0, selectedValues: ["A", "B"] })).toBe(true);
       expect(isColumnFilterActive({ col: 0, selectedValues: [] })).toBe(true);
@@ -267,15 +271,18 @@ describe("filterRules utilities", () => {
         0: { col: 0, condition: "textContains", conditionValue: "hello" },
         1: { col: 1, condition: "none" },
         2: { col: 2, selectedValues: ["val1"] },
+        3: { col: 3, condition: "textContains", conditionValue: "" },
       };
       expect(countActiveColumnFilters(filters)).toBe(2);
     });
 
-    it("toBackendCriteria formats filters correctly for Rust IPC", () => {
+    it("toBackendCriteria formats filters correctly for Rust IPC and omits empty textContains", () => {
       const filters: Record<number, ColumnFilter> = {
         0: { col: 0, condition: "textStartsWith", conditionValue: " abc " },
         1: { col: 1, condition: "none" },
         2: { col: 2, selectedValues: ["Active", "(Blanks)"] },
+        3: { col: 3, condition: "textContains", conditionValue: "  " },
+        4: { col: 4, condition: "textContains", conditionValue: "", selectedValues: ["OnlyThis"] },
       };
       const criteria = toBackendCriteria(filters);
       expect(criteria).toEqual([
@@ -290,6 +297,12 @@ describe("filterRules utilities", () => {
           condition: undefined,
           conditionValue: undefined,
           selectedValues: ["Active", "(Blanks)"],
+        },
+        {
+          col: 4,
+          condition: undefined,
+          conditionValue: undefined,
+          selectedValues: ["OnlyThis"],
         },
       ]);
     });

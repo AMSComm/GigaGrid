@@ -2,6 +2,16 @@
 
 All notable changes to **Gigagrid** will be documented in this file.
 
+## [v0.5.11] - 2026-12-29
+
+### 🎨 Visual & Typography
+- **Switched Bundled Grid Font to `Gigagrid Mono` (`WOFF2`)**:
+  - Replaced `UDEV Gothic` with a lightweight, Nerd-Font-free WOFF2 subset derived from `Firple VN` (`Fira Code` + `IBM Plex Sans JP`, renamed to `Gigagrid Mono` under SIL Open Font License 1.1 with attribution in `OFL-GigagridMono.txt`).
+  - Reduced bundled font assets from ~7.4 MB down to **~2.1 MB** (`Regular` 1,063 KB + `Bold` 1,091 KB) while preserving full Latin, Vietnamese, and Japanese (Kana + 6,746 Kanji) glyph coverage and exact 1:2 halfwidth/fullwidth column alignment.
+  - Disabled programming ligatures (`font-variant-ligatures: none`) inside the grid so operators such as `!=`, `->`, and `>=` render faithfully as raw cell text.
+
+---
+
 ## [v0.5.10] - 2026-12-25
 
 ### 🚀 Features & Enhancements

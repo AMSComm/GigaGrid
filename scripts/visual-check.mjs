@@ -1373,6 +1373,27 @@ async function main() {
       throw new Error("Empty textContains should behave like None");
     }
 
+    // Verify chrome header columns align pixel-for-pixel with frozen row and data rows
+    const colAlignRects = await page.evaluate(() => {
+      const chromeCells = Array.from(document.querySelector("[data-gigagrid-scroll] > div:first-child").children);
+      const frozenCells = Array.from(document.querySelector("[data-gigagrid-scroll] > div:nth-child(2)").children);
+      const dataCells = Array.from(document.querySelector("[data-gigagrid-scroll] > div:last-child > div").children);
+      return chromeCells.map((hc, i) => {
+        const hr = hc.getBoundingClientRect();
+        const fr = frozenCells[i].getBoundingClientRect();
+        const dr = dataCells[i].getBoundingClientRect();
+        return {
+          col: i,
+          leftDiff: Math.max(Math.abs(hr.left - fr.left), Math.abs(hr.left - dr.left)),
+          rightDiff: Math.max(Math.abs(hr.right - fr.right), Math.abs(hr.right - dr.right)),
+        };
+      });
+    });
+    console.log("Column header vs row alignment diffs (expect 0):", colAlignRects);
+    if (colAlignRects.some((x) => x.leftDiff > 0.5 || x.rightDiff > 0.5)) {
+      throw new Error("Column header misaligned with rows: " + JSON.stringify(colAlignRects));
+    }
+
     await browser.close();
   } finally {
     vite.kill();

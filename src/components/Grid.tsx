@@ -1671,6 +1671,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                   style={{
                     position: "relative",
                     flexShrink: 0,
+                    boxSizing: "border-box",
                     width: colWidths[ci] ?? DEFAULT_COL_WIDTH,
                     background: getCellBackground(0, ci, ci < freezeCols),
                     ...chromeBorder,
@@ -1843,6 +1844,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid({
                       style={{
                         position: "relative",
                         flexShrink: 0,
+                        boxSizing: "border-box",
                         width: colWidths[ci] ?? DEFAULT_COL_WIDTH,
                         background: getCellBackground(rowIndex, ci, ci < freezeCols),
                         ...chromeBorder,
